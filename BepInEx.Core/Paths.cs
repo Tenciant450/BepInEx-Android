@@ -105,12 +105,27 @@ public static class Paths
                                          bool gameDataRelativeToManaged = false,
                                          string[] dllSearchPath = null)
     {
+        var isAndroid = System.Environment.GetEnvironmentVariable("BEPINEX_ANDROID") == "1";
+        var androidRoot = System.Environment.GetEnvironmentVariable("BEPINEX_ROOT");
+        var fallbackDirectory = Path.GetDirectoryName(typeof(Paths).Assembly.Location);
+        if (string.IsNullOrEmpty(fallbackDirectory))
+            fallbackDirectory = ".";
+        if (isAndroid && string.IsNullOrEmpty(executablePath))
+            executablePath = System.Environment.GetEnvironmentVariable("BEPINEX_GAME_ASSEMBLY_PATH") ??
+                             Path.Combine(androidRoot ?? fallbackDirectory, "libil2cpp.so");
+
         ExecutablePath = executablePath;
         ProcessName = Path.GetFileNameWithoutExtension(executablePath);
+        if (string.IsNullOrEmpty(ProcessName))
+            ProcessName = isAndroid ? "libil2cpp" : "UnityPlayer";
 
         GameRootPath = PlatformHelper.Is(Platform.MacOS)
                            ? Utility.ParentDirectory(executablePath, 4)
                            : Path.GetDirectoryName(executablePath);
+        if (string.IsNullOrEmpty(GameRootPath) && isAndroid)
+            GameRootPath = androidRoot ?? fallbackDirectory;
+
+        BepInExRootPath = bepinRootPath ?? androidRoot ?? Path.Combine(GameRootPath, "BepInEx");
 
         if (managedPath != null && gameDataRelativeToManaged)
         {
@@ -121,16 +136,29 @@ public static class Paths
             // According to some experiments, Unity checks whether globalgamemanagers/data.unity3d exists in the data folder before picking it.
             // 'ProcessName_Data' folder is checked first, then if that fails 'Data' folder is checked. If neither is valid, the player crashes.
             // A simple Directory.Exists check is accurate enough while being less likely to break in case these conditions change.
-            GameDataPath = Path.Combine(GameRootPath, $"{ProcessName}_Data");
-            if (!Directory.Exists(GameDataPath))
-                GameDataPath = Path.Combine(GameRootPath, "Data");
+            var gameDataPath = Path.Combine(GameRootPath, $"{ProcessName}_Data");
+            if (!Directory.Exists(gameDataPath))
+                gameDataPath = Path.Combine(GameRootPath, "Data");
+            GameDataPath = gameDataPath;
+        }
+
+        if (isAndroid)
+        {
+            // Android games keep their Unity data inside the APK, not next to libil2cpp.so.
+            // Allow the loader to provide an explicit data directory; otherwise BepInEx's root
+            // is used as a harmless placeholder so UnityInfo can still initialise from
+            // BEPINEX_UNITY_VERSION.
+            var androidDataPath = System.Environment.GetEnvironmentVariable("BEPINEX_GAME_DATA_PATH");
+            if (!string.IsNullOrEmpty(androidDataPath) && Directory.Exists(androidDataPath))
+                GameDataPath = androidDataPath;
+            else if (string.IsNullOrEmpty(GameDataPath) || !Directory.Exists(GameDataPath))
+                GameDataPath = BepInExRootPath;
         }
 
         if (string.IsNullOrEmpty(GameDataPath) || !Directory.Exists(GameDataPath))
             GameDataPath = null;
 
         ManagedPath = managedPath ?? (GameDataPath != null ? Path.Combine(GameDataPath, "Managed") : null);
-        BepInExRootPath = bepinRootPath ?? Path.Combine(GameRootPath, "BepInEx");
         ConfigPath = Path.Combine(BepInExRootPath, "config");
         BepInExConfigPath = Path.Combine(ConfigPath, "BepInEx.cfg");
         PluginPath = Path.Combine(BepInExRootPath, "plugins");

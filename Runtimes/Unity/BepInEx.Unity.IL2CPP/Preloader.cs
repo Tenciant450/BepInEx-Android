@@ -29,15 +29,29 @@ public static class Preloader
             ConsoleSetOutFix.Apply();
             UnityInfo.Initialize(Paths.ExecutablePath, Paths.GameDataPath);
 
-            ConsoleManager.Initialize(false, true);
+            try
+            {
+                ConsoleManager.Initialize(false, true);
+            }
+            catch (PlatformNotSupportedException) when (PlatformHelper.Is(Platform.Android))
+            {
+                // Android has no interactive console; disk and logcat logging remain available.
+            }
 
             PreloaderLog = new PreloaderConsoleListener();
             Logger.Listeners.Add(PreloaderLog);
 
             if (ConsoleManager.ConsoleEnabled)
             {
-                ConsoleManager.CreateConsole();
-                Logger.Listeners.Add(new ConsoleLogListener());
+                try
+                {
+                    ConsoleManager.CreateConsole();
+                    Logger.Listeners.Add(new ConsoleLogListener());
+                }
+                catch (Exception) when (PlatformHelper.Is(Platform.Android))
+                {
+                    // No console driver on Android.
+                }
             }
 
             RedirectStdErrFix.Apply();
@@ -96,7 +110,8 @@ public static class Preloader
 
     private static IntPtr DllImportResolver(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
-        if (libraryName == "GameAssembly")
+        if (libraryName == "GameAssembly" ||
+            (Il2CppInteropManager.IsAndroid && (libraryName == "libil2cpp.so" || libraryName == "il2cpp")))
         {
             return NativeLibrary.Load(Il2CppInteropManager.GameAssemblyPath, assembly, searchPath);
         }

@@ -124,6 +124,14 @@ internal static class PlatformUtils
             if (result == IntPtr.Zero && (arch.StartsWith("aarch") || arch.StartsWith("arm")))
                 current |= Platform.ARM;
         }
+        else if (current.Is(Platform.Android))
+        {
+            // Module.GetPEKind can throw PlatformNotSupportedException under CoreCLR,
+            // and RuntimeInformation is unavailable on the net35 build. Android BepInEx
+            // targets ARM/ARM64 only.
+            LinuxArchitecture = "arm64";
+            current |= Platform.ARM;
+        }
         else
         {
             // Detect ARM based on PE info or uname.

@@ -51,9 +51,13 @@ public static class UnityInfo
         if (initialized)
             return;
         PlayerPath = Path.GetFullPath(unityPlayerPath ?? throw new ArgumentNullException(nameof(unityPlayerPath)));
-        GameDataPath = Path.GetFullPath(gameDataPath ?? throw new ArgumentNullException(nameof(gameDataPath)));
+        GameDataPath = string.IsNullOrEmpty(gameDataPath) ? null : Path.GetFullPath(gameDataPath);
 
-        DetermineVersion();
+        var forcedVersion = Environment.GetEnvironmentVariable("BEPINEX_UNITY_VERSION");
+        if (!string.IsNullOrEmpty(forcedVersion))
+            Version = UnityVersion.Parse(forcedVersion);
+        else
+            DetermineVersion();
         initialized = true;
     }
 
@@ -62,12 +66,13 @@ public static class UnityInfo
     private static void DetermineVersion()
     {
         // Try looking up first since it's more reliable
-        foreach (var lookup in ManagerVersionLookup)
-            if (lookup.TryLookup(out var version))
-            {
-                Version = version;
-                return;
-            }
+        if (!string.IsNullOrEmpty(GameDataPath))
+            foreach (var lookup in ManagerVersionLookup)
+                if (lookup.TryLookup(out var version))
+                {
+                    Version = version;
+                    return;
+                }
 
         // On Windows, we can try to parse executable name, but some games can mess up the file version as well 
         if (PlatformHelper.Is(Platform.Windows))
@@ -89,8 +94,8 @@ public static class UnityInfo
         // We can't determine the version fully, so we'll try to guess
         // On UnityMono, UnityEngine.CoreModule.dll is present for post-2017
         // We'll also mark it as "experimental" so that we can detect this via logs
-        var managed = Path.Combine(GameDataPath, "Managed");
-        if (File.Exists(Path.Combine(managed, "UnityEngine.CoreModule.dll")))
+        var managed = GameDataPath != null ? Path.Combine(GameDataPath, "Managed") : null;
+        if (managed != null && File.Exists(Path.Combine(managed, "UnityEngine.CoreModule.dll")))
             Version = new UnityVersion(2017, 0, 0, UnityVersionType.Experimental);
 
         Version = default;
@@ -109,8 +114,8 @@ public static class UnityInfo
 
         public bool TryLookup(out UnityVersion version)
         {
-            var path = Path.Combine(GameDataPath, filePath);
-            if (!File.Exists(path))
+            var path = GameDataPath != null ? Path.Combine(GameDataPath, filePath) : null;
+            if (path == null || !File.Exists(path))
             {
                 version = default;
                 return false;

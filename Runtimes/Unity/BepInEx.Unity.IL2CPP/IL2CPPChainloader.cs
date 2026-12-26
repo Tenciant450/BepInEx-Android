@@ -55,10 +55,18 @@ public class IL2CPPChainloader : BaseChainloader<BasePlugin>
 
     public override void Initialize(string gameExePath = null)
     {
+        // On Android, plugins are usually built on a PC with a desktop PE machine type.
+        // Rewrite pure-IL plugin headers to ARM64 before the chainloader discovers them.
+        if (Il2CppInteropManager.IsAndroid)
+            BepInEx.AndroidShim.PluginFixer.FixAll();
+
         base.Initialize(gameExePath);
         Instance = this;
 
-        if (!NativeLibrary.TryLoad("GameAssembly", typeof(IL2CPPChainloader).Assembly, null, out var il2CppHandle))
+        var assembly = typeof(IL2CPPChainloader).Assembly;
+        if (!NativeLibrary.TryLoad("GameAssembly", assembly, null, out var il2CppHandle) &&
+            !NativeLibrary.TryLoad("libil2cpp.so", assembly, null, out il2CppHandle) &&
+            !NativeLibrary.TryLoad(Il2CppInteropManager.GameAssemblyPath, assembly, null, out il2CppHandle))
         {
             Logger.Log(LogLevel.Fatal,
                        "Could not locate Il2Cpp game assembly (GameAssembly.dll, UserAssembly.dll or libil2cpp.so). The game might be obfuscated or use a yet unsupported build of Unity.");

@@ -289,3 +289,7 @@ __pycache__/
 
 # Cake binaries
 tools/
+
+# Android NDK loader build output
+Runtimes/Android/Loader/libs/
+Runtimes/Android/Loader/obj/

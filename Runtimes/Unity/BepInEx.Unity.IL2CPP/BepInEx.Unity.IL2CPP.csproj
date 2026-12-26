@@ -8,6 +8,7 @@
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="..\..\Android\BepInEx.AndroidShim\BepInEx.AndroidShim.csproj" />
         <ProjectReference Include="..\..\..\BepInEx.Core\BepInEx.Core.csproj" />
         <ProjectReference Include="..\..\..\BepInEx.Preloader.Core\BepInEx.Preloader.Core.csproj" PrivateAssets="All" />
         <ProjectReference Include="..\BepInEx.Unity.Common\BepInEx.Unity.Common.csproj" />

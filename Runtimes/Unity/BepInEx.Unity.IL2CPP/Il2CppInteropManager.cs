@@ -49,11 +49,13 @@ internal static partial class Il2CppInteropManager
     private static readonly ConfigEntry<bool> UpdateInteropAssemblies =
         ConfigFile.CoreConfig.Bind("IL2CPP",
                                    "UpdateInteropAssemblies",
-                                   true,
+                                   Environment.GetEnvironmentVariable("BEPINEX_ANDROID") != "1",
                                    new StringBuilder()
                                        .AppendLine("Whether to run Il2CppInterop automatically to generate Il2Cpp support assemblies when they are outdated.")
                                        .AppendLine("If disabled assemblies in `BepInEx/interop` won't be updated between game or BepInEx updates!")
                                        .ToString());
+
+    internal static bool IsAndroid => Environment.GetEnvironmentVariable("BEPINEX_ANDROID") == "1";
 
     private static readonly ConfigEntry<string> UnityBaseLibrariesSource = ConfigFile.CoreConfig.Bind(
      "IL2CPP", "UnityBaseLibrariesSource",
@@ -119,9 +121,39 @@ internal static partial class Il2CppInteropManager
 
     private static bool initialized;
 
-    public static string GameAssemblyPath => Environment.GetEnvironmentVariable("BEPINEX_GAME_ASSEMBLY_PATH") ??
-                                             Path.Combine(Paths.GameRootPath,
-                                                          "GameAssembly." + PlatformHelper.LibrarySuffix);
+    public static string GameAssemblyPath {
+        get {
+            var configuredPath = Environment.GetEnvironmentVariable("BEPINEX_GAME_ASSEMBLY_PATH");
+            if (!string.IsNullOrEmpty(configuredPath))
+                return configuredPath;
+
+            if (IsAndroid)
+            {
+                // Android loads libil2cpp.so from the APK's native library directory.
+                // Resolve the exact mapped file when the loader did not export a path.
+                try
+                {
+                    foreach (var line in File.ReadLines("/proc/self/maps"))
+                    {
+                        var pathIndex = line.IndexOf('/');
+                        if (pathIndex < 0 || !line.EndsWith("libil2cpp.so", StringComparison.Ordinal))
+                            continue;
+                        var path = line.Substring(pathIndex).Trim();
+                        if (File.Exists(path))
+                            return path;
+                    }
+                }
+                catch
+                {
+                    // Fall through to a conventional location.
+                }
+
+                return Path.Combine(Paths.GameRootPath, "libil2cpp.so");
+            }
+
+            return Path.Combine(Paths.GameRootPath, "GameAssembly." + PlatformHelper.LibrarySuffix);
+        }
+    }
 
     private static string HashPath => Path.Combine(IL2CPPInteropAssemblyPath, "assembly-hash.txt");
 
@@ -194,6 +226,22 @@ internal static partial class Il2CppInteropManager
 
     private static bool CheckIfGenerationRequired()
     {
+        if (IsAndroid)
+        {
+            // Cpp2IL cannot run inside the game process on Android. Interop assemblies
+            // must be generated on a PC and copied to BepInEx/interop.
+            if (Directory.Exists(IL2CPPInteropAssemblyPath) &&
+                Directory.EnumerateFiles(IL2CPPInteropAssemblyPath, "*.dll").Any())
+            {
+                Logger.LogInfo($"Android: using pre-generated interop assemblies from {IL2CPPInteropAssemblyPath}");
+                return false;
+            }
+
+            Logger.LogError("Android: interop assemblies are missing. Generate them on a PC and copy them to " +
+                            IL2CPPInteropAssemblyPath);
+            return false;
+        }
+
         static bool NeedGenerationOrSkip()
         {
             if (!UpdateInteropAssemblies.Value)

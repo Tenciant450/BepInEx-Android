@@ -23,6 +23,13 @@ internal static class UnityPreloaderRunner
         AppDomain.CurrentDomain.AddCecilPlatformAssemblies(Paths.ManagedPath);
         // The parent path -> .NET has some extra managed DLLs in there
         AppDomain.CurrentDomain.AddCecilPlatformAssemblies(Path.GetDirectoryName(Paths.ManagedPath));
+        if (BepInEx.Unity.IL2CPP.Il2CppInteropManager.IsAndroid)
+        {
+            // Android keeps the .NET runtime in BepInEx/dotnet and interop assemblies in BepInEx/interop.
+            AppDomain.CurrentDomain.AddCecilPlatformAssemblies(Path.Combine(Paths.BepInExRootPath, "dotnet"));
+            AppDomain.CurrentDomain.AddCecilPlatformAssemblies(Path.Combine(Paths.BepInExRootPath, "core"));
+            AppDomain.CurrentDomain.AddCecilPlatformAssemblies(Path.Combine(Paths.BepInExRootPath, "interop"));
+        }
 
         AppDomain.CurrentDomain.AssemblyResolve += LocalResolve;
 
